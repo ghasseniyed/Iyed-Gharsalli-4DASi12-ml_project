@@ -35,3 +35,9 @@ Churn_Modelling.csv
 
 # Generated predictions
 predictions.csv
+# Sensitive configuration
+.env
+.env.*
+!.env.example
+*.pem
+*.key
