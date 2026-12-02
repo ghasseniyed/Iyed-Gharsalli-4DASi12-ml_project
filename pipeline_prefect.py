@@ -33,7 +33,7 @@ def pull_project():
     project_dir = Path(__file__).resolve().parent
 
     subprocess.run(  # nosec B603
-        ["git", "pull", "--ff-only", "origin", "main"],
+        ["/usr/bin/git", "pull", "--ff-only", "origin", "main"],
         cwd=project_dir,
         check=True,
         shell=False,
