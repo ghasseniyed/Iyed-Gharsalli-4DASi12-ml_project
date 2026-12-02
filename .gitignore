@@ -33,3 +33,5 @@ requirements-before-fix.txt
 # Dataset
 Churn_Modelling.csv
 
+# Generated predictions
+predictions.csv
