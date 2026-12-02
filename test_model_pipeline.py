@@ -79,3 +79,54 @@ def test_predict(trained_model, prepared_data, tmp_path, monkeypatch):
 
     assert len(predictions) == len(x_test)
     assert np.isin(predictions, [0, 1]).all()
+
+
+def test_prepare_data_missing_file(tmp_path):
+    missing_file = tmp_path / "missing.csv"
+
+    with pytest.raises(FileNotFoundError):
+        prepare_data(str(missing_file))
+
+
+def test_train_model_empty_data():
+    x_train = np.empty((0, 10))
+    y_train = np.array([])
+
+    with pytest.raises(ValueError):
+        train_model(x_train, y_train)
+
+
+def test_evaluate_model_invalid_dimensions(trained_model, prepared_data):
+    _, x_test, _, y_test = prepared_data
+
+    with pytest.raises(ValueError):
+        evaluate_model(
+            trained_model,
+            x_test,
+            y_test.iloc[:-1],
+        )
+
+
+def test_save_model_invalid_path(trained_model, tmp_path):
+    invalid_path = tmp_path / "missing_folder" / "model.joblib"
+
+    with pytest.raises(FileNotFoundError):
+        save_model(trained_model, str(invalid_path))
+
+
+def test_load_model_missing_file(tmp_path):
+    missing_model = tmp_path / "missing_model.joblib"
+
+    with pytest.raises(FileNotFoundError):
+        load_model(str(missing_model))
+
+
+def test_predict_invalid_features(trained_model, tmp_path, monkeypatch):
+    monkeypatch.chdir(tmp_path)
+
+    save_model(trained_model)
+
+    invalid_features = np.zeros((1, trained_model.n_features_in_ + 1))
+
+    with pytest.raises(ValueError):
+        predict(invalid_features)
