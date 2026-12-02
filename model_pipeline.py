@@ -66,14 +66,12 @@ def evaluate_model(model, x_test, y_test):
     return accuracy
 
 
-def predict(features):
-    # Chargement du modèle sauvegardé
-    model = joblib.load("model.joblib")
+def predict(features, model=None):
+    if model is None:
+        model = load_model()
 
-    # Prédiction
     prediction = model.predict(features)
 
-    # Retourner le résultat
     return prediction
 
 

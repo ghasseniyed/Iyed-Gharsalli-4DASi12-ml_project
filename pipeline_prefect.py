@@ -1,11 +1,11 @@
-import pandas as pd
-from prefect.cache_policies import NO_CACHE
-from pathlib import Path
 import argparse
 import subprocess  # nosec B404
 import sys
+from pathlib import Path
 
-from prefect import task,flow
+import pandas as pd
+from prefect import flow, task
+from prefect.cache_policies import NO_CACHE
 
 from model_pipeline import (
     prepare_data,
@@ -16,14 +16,25 @@ from model_pipeline import (
     predict,
 )
 
+# ==================================================
+# CONFIGURATION
+# ==================================================
+
+PROJECT_DIR = Path(__file__).resolve().parent
+
 CODE_FILES = [
     "model_pipeline.py",
     "main.py",
     "pipeline_prefect.py",
     "deploiement_prefect.py",
     "webhook_api.py",
-    "test_model_pipeline.py",
+    "app.py",
 ]
+
+
+# ==================================================
+# TASK 01 : GITHUB SYNCHRONIZATION
+# ==================================================
 
 
 @task(
@@ -33,11 +44,9 @@ CODE_FILES = [
     cache_policy=NO_CACHE,
 )
 def pull_project():
-    project_dir = Path(__file__).resolve().parent
-
     subprocess.run(  # nosec B603
         ["/usr/bin/git", "pull", "--ff-only", "origin", "main"],
-        cwd=project_dir,
+        cwd=PROJECT_DIR,
         check=True,
         shell=False,
     )
@@ -45,79 +54,98 @@ def pull_project():
     print("Project successfully synchronized with GitHub.")
 
 
-# ==========================
-# TASKS: CODE
-# ==========================
+# ==================================================
+# TASK 02 : INSTALL DEPENDENCIES
+# ==================================================
 
 
-@task(name="Install dependencies")
+@task(name="Install dependencies", cache_policy=NO_CACHE)
 def install_dependencies():
     subprocess.run(  # nosec B603
-        [sys.executable, "-m", "pip", "install", "-r", "requirements.txt"],
+        [
+            sys.executable,
+            "-m",
+            "pip",
+            "install",
+            "-r",
+            "requirements.txt",
+        ],
+        cwd=PROJECT_DIR,
         check=True,
         shell=False,
     )
 
 
-@task(name="Format code")
+# ==================================================
+# TASK 03 : BLACK
+# ==================================================
+
+
+@task(name="Format code", cache_policy=NO_CACHE)
 def format_code():
     subprocess.run(  # nosec B603
         [sys.executable, "-m", "black", *CODE_FILES],
+        cwd=PROJECT_DIR,
         check=True,
         shell=False,
     )
 
 
-@task(name="Check code quality")
+# ==================================================
+# TASK 04 : FLAKE8
+# ==================================================
+
+
+@task(name="Check code quality", cache_policy=NO_CACHE)
 def check_code_quality():
     subprocess.run(  # nosec B603
         [sys.executable, "-m", "flake8", *CODE_FILES],
+        cwd=PROJECT_DIR,
         check=True,
         shell=False,
     )
+
+
+# ==================================================
+# TASK 05 : BANDIT
+# ==================================================
 
 
 @task(name="Security analysis", cache_policy=NO_CACHE)
 def security_analysis():
-    production_files = [file for file in CODE_FILES if file != "test_model_pipeline.py"]
-
     subprocess.run(  # nosec B603
-        [
-            sys.executable,
-            "-m",
-            "bandit",
-            *production_files,
-        ],
-        check=True,
-        shell=False,
-    )
-
-    subprocess.run(  # nosec B603
-        [
-            sys.executable,
-            "-m",
-            "bandit",
-            "-s",
-            "B101",
-            "test_model_pipeline.py",
-        ],
+        [sys.executable, "-m", "bandit", *CODE_FILES],
+        cwd=PROJECT_DIR,
         check=True,
         shell=False,
     )
 
 
-@task(name="Unit tests")
+# ==================================================
+# TASK 06 : PYTEST
+# ==================================================
+
+
+@task(name="Unit tests", cache_policy=NO_CACHE)
 def unit_tests():
     subprocess.run(  # nosec B603
-        [sys.executable, "-m", "pytest", "test_model_pipeline.py", "-v"],
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "test_model_pipeline.py",
+            "tests/test_api.py",
+            "-v",
+        ],
+        cwd=PROJECT_DIR,
         check=True,
         shell=False,
     )
 
 
-# ==========================
-# TASKS: MACHINE LEARNING
-# ==========================
+# ==================================================
+# TASK 07 : PREPARE DATA
+# ==================================================
 
 
 @task(name="Prepare data", cache_policy=NO_CACHE)
@@ -125,9 +153,19 @@ def prepare_data_task():
     return prepare_data()
 
 
-@task(name="Train model")
+# ==================================================
+# TASK 08 : TRAIN MODEL
+# ==================================================
+
+
+@task(name="Train model", cache_policy=NO_CACHE)
 def train_model_task(x_train, y_train):
     return train_model(x_train, y_train)
+
+
+# ==================================================
+# TASK 09 : SAVE MODEL
+# ==================================================
 
 
 @task(name="Save model", cache_policy=NO_CACHE)
@@ -135,14 +173,29 @@ def save_model_task(model):
     save_model(model)
 
 
+# ==================================================
+# TASK 10 : LOAD MODEL
+# ==================================================
+
+
 @task(name="Load model", cache_policy=NO_CACHE)
 def load_model_task():
     return load_model()
 
 
-@task(name="Evaluate model")
+# ==================================================
+# TASK 11 : EVALUATE MODEL
+# ==================================================
+
+
+@task(name="Evaluate model", cache_policy=NO_CACHE)
 def evaluate_model_task(model, x_test, y_test):
     return evaluate_model(model, x_test, y_test)
+
+
+# ==================================================
+# TASK 12 : PREDICT
+# ==================================================
 
 
 @task(name="Predict", cache_policy=NO_CACHE)
@@ -151,31 +204,26 @@ def predict_task(features):
 
     results = pd.DataFrame({"Prediction": predictions})
 
-    results.to_csv("predictions.csv", index=False)
+    results.to_csv(
+        PROJECT_DIR / "predictions.csv",
+        index=False,
+    )
 
     print("Predictions saved to predictions.csv")
 
     return predictions
 
 
-@flow(name="install", log_prints=True)
-def install_flow():
-    pull_project()
-    install_dependencies()
-
-
-@flow(name="clean", log_prints=True)
-def clean_flow():
-    clean_task()
+# ==================================================
+# TASK 13 : CLEAN PROJECT
+# ==================================================
 
 
 @task(name="Clean project", cache_policy=NO_CACHE)
 def clean_task():
-    project_dir = Path(__file__).resolve().parent
-
     deleted = 0
 
-    cache_dir = project_dir / "__pycache__"
+    cache_dir = PROJECT_DIR / "__pycache__"
 
     if cache_dir.is_dir():
         for file in cache_dir.glob("*.pyc"):
@@ -188,9 +236,35 @@ def clean_task():
     return deleted
 
 
-# ==========================
-# FLOWS
-# ==========================
+# ==================================================
+# TASK 14 : START FASTAPI - ATELIER 4
+# ==================================================
+
+
+@task(name="Start FastAPI server", cache_policy=NO_CACHE)
+def start_api():
+    print("Starting FastAPI server on port 8001...")
+
+    subprocess.run(  # nosec B603
+        [
+            sys.executable,
+            "-m",
+            "uvicorn",
+            "app:app",
+            "--host",
+            "127.0.0.1",
+            "--port",
+            "8001",
+        ],
+        cwd=PROJECT_DIR,
+        check=True,
+        shell=False,
+    )
+
+
+# ==================================================
+# FLOW 01 : CODE
+# ==================================================
 
 
 @flow(name="code", log_prints=True)
@@ -203,6 +277,13 @@ def code_flow(sync=True):
     check_code_quality()
     security_analysis()
     unit_tests()
+
+    print("Code verification completed.")
+
+
+# ==================================================
+# FLOW 02 : ALL
+# ==================================================
 
 
 @flow(name="all", log_prints=True)
@@ -217,9 +298,20 @@ def all_flow():
 
     save_model_task(model)
 
-    accuracy = evaluate_model_task(model, x_test, y_test)
+    accuracy = evaluate_model_task(
+        model,
+        x_test,
+        y_test,
+    )
+
+    print(f"Final accuracy: {accuracy}")
 
     return accuracy
+
+
+# ==================================================
+# FLOW 03 : TRAIN
+# ==================================================
 
 
 @flow(name="train", log_prints=True)
@@ -232,7 +324,14 @@ def train_flow():
 
     save_model_task(model)
 
+    print("Model trained and saved successfully.")
+
     return model
+
+
+# ==================================================
+# FLOW 04 : EVALUATE
+# ==================================================
 
 
 @flow(name="evaluate", log_prints=True)
@@ -241,9 +340,20 @@ def evaluate_flow():
 
     model = load_model_task()
 
-    accuracy = evaluate_model_task(model, x_test, y_test)
+    accuracy = evaluate_model_task(
+        model,
+        x_test,
+        y_test,
+    )
+
+    print(f"Model accuracy: {accuracy}")
 
     return accuracy
+
+
+# ==================================================
+# FLOW 05 : PREDICT
+# ==================================================
 
 
 @flow(name="predict", log_prints=True)
@@ -257,13 +367,51 @@ def predict_flow():
     return predictions
 
 
-# ==========================
-# COMMAND LINE INTERFACE
-# =========================
+# ==================================================
+# FLOW 06 : INSTALL
+# ==================================================
+
+
+@flow(name="install", log_prints=True)
+def install_flow():
+    pull_project()
+
+    install_dependencies()
+
+    print("Dependencies installed successfully.")
+
+
+# ==================================================
+# FLOW 07 : CLEAN
+# ==================================================
+
+
+@flow(name="clean", log_prints=True)
+def clean_flow():
+    clean_task()
+
+    print("Project cleaned successfully.")
+
+
+# ==================================================
+# FLOW 08 : API - ATELIER 4
+# ==================================================
+
+
+@flow(name="api", log_prints=True)
+def api_flow():
+    start_api()
+
+
+# ==================================================
+# MAIN : COMMAND LINE INTERFACE
+# ==================================================
 
 
 def main():
-    parser = argparse.ArgumentParser(description="MLOps pipeline with Prefect")
+    parser = argparse.ArgumentParser(
+        description="MLOps pipeline with Prefect and FastAPI"
+    )
 
     parser.add_argument(
         "--flow",
@@ -272,10 +420,11 @@ def main():
             "train",
             "entrainement",
             "evaluate",
-            "code",
             "predict",
             "install",
             "clean",
+            "code",
+            "api",
         ],
         required=True,
     )
@@ -284,18 +433,27 @@ def main():
 
     if args.flow == "all":
         all_flow()
+
     elif args.flow in ["train", "entrainement"]:
         train_flow()
+
     elif args.flow == "evaluate":
         evaluate_flow()
-    elif args.flow == "code":
-        code_flow()
+
     elif args.flow == "predict":
         predict_flow()
+
     elif args.flow == "install":
         install_flow()
+
     elif args.flow == "clean":
         clean_flow()
+
+    elif args.flow == "code":
+        code_flow()
+
+    elif args.flow == "api":
+        api_flow()
 
 
 if __name__ == "__main__":
