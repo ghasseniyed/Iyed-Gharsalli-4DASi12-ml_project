@@ -5,7 +5,7 @@ import argparse
 import subprocess  # nosec B404
 import sys
 
-from prefect import task, flow
+from prefect import task,flow
 
 from model_pipeline import (
     prepare_data,
