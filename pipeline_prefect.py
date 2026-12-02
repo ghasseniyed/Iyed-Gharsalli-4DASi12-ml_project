@@ -1,3 +1,4 @@
+from pathlib import Path
 import argparse
 import subprocess  # nosec B404
 import sys
@@ -17,6 +18,20 @@ CODE_FILES = [
     "main.py",
     "pipeline_prefect.py",
 ]
+
+
+@task(name="Pull project from GitHub", retries=2, retry_delay_seconds=10)
+def pull_project():
+    project_dir = Path(__file__).resolve().parent
+
+    subprocess.run(  # nosec B603
+        ["git", "pull", "--ff-only", "origin", "main"],
+        cwd=project_dir,
+        check=True,
+        shell=False,
+    )
+
+    print("Project successfully synchronized with GitHub.")
 
 
 # ==========================
@@ -115,6 +130,8 @@ def code_flow():
 
 @flow(name="all", log_prints=True)
 def all_flow():
+    pull_project()
+
     code_flow()
 
     x_train, x_test, y_train, y_test = prepare_data_task()
