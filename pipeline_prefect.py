@@ -20,6 +20,9 @@ CODE_FILES = [
     "model_pipeline.py",
     "main.py",
     "pipeline_prefect.py",
+    "deploiement_prefect.py",
+    "webhook_api.py",
+    "test_model_pipeline.py",
 ]
 
 
