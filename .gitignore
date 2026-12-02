@@ -1,0 +1,35 @@
+# Virtual environment
+venv/
+.venv/
+
+# Python cache
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Generated ML models
+*.joblib
+*.pkl
+mlruns/
+mlartifacts/
+mlflow.db
+
+# Prefect
+.prefect/
+
+# Backup files
+*.bak
+requirements-before-fix.txt
+
+# Secrets
+.env
+.env.*
+*.pem
+*.key
+
+# Dataset
+Churn_Modelling.csv
+
