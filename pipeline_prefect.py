@@ -77,10 +77,30 @@ def check_code_quality():
     )
 
 
-@task(name="Security analysis")
+@task(name="Security analysis", cache_policy=NO_CACHE)
 def security_analysis():
+    production_files = [file for file in CODE_FILES if file != "test_model_pipeline.py"]
+
     subprocess.run(  # nosec B603
-        [sys.executable, "-m", "bandit", *CODE_FILES],
+        [
+            sys.executable,
+            "-m",
+            "bandit",
+            *production_files,
+        ],
+        check=True,
+        shell=False,
+    )
+
+    subprocess.run(  # nosec B603
+        [
+            sys.executable,
+            "-m",
+            "bandit",
+            "-s",
+            "B101",
+            "test_model_pipeline.py",
+        ],
         check=True,
         shell=False,
     )
