@@ -16,9 +16,9 @@ from model_pipeline import (
     predict,
 )
 
-# ==================================================
+# ==========================================
 # CONFIGURATION
-# ==================================================
+# ==========================================
 
 PROJECT_DIR = Path(__file__).resolve().parent
 
@@ -29,12 +29,13 @@ CODE_FILES = [
     "deploiement_prefect.py",
     "webhook_api.py",
     "app.py",
+    "streamlit_app.py",
 ]
 
 
-# ==================================================
-# TASK 01 : GITHUB SYNCHRONIZATION
-# ==================================================
+# ==========================================
+# TASK 01 : GITHUB
+# ==========================================
 
 
 @task(
@@ -50,13 +51,12 @@ def pull_project():
         check=True,
         shell=False,
     )
+    print("Project synchronized with GitHub.")
 
-    print("Project successfully synchronized with GitHub.")
 
-
-# ==================================================
+# ==========================================
 # TASK 02 : INSTALL DEPENDENCIES
-# ==================================================
+# ==========================================
 
 
 @task(name="Install dependencies", cache_policy=NO_CACHE)
@@ -76,9 +76,9 @@ def install_dependencies():
     )
 
 
-# ==================================================
+# ==========================================
 # TASK 03 : BLACK
-# ==================================================
+# ==========================================
 
 
 @task(name="Format code", cache_policy=NO_CACHE)
@@ -91,9 +91,9 @@ def format_code():
     )
 
 
-# ==================================================
+# ==========================================
 # TASK 04 : FLAKE8
-# ==================================================
+# ==========================================
 
 
 @task(name="Check code quality", cache_policy=NO_CACHE)
@@ -106,9 +106,9 @@ def check_code_quality():
     )
 
 
-# ==================================================
+# ==========================================
 # TASK 05 : BANDIT
-# ==================================================
+# ==========================================
 
 
 @task(name="Security analysis", cache_policy=NO_CACHE)
@@ -121,9 +121,9 @@ def security_analysis():
     )
 
 
-# ==================================================
+# ==========================================
 # TASK 06 : PYTEST
-# ==================================================
+# ==========================================
 
 
 @task(name="Unit tests", cache_policy=NO_CACHE)
@@ -143,9 +143,9 @@ def unit_tests():
     )
 
 
-# ==================================================
+# ==========================================
 # TASK 07 : PREPARE DATA
-# ==================================================
+# ==========================================
 
 
 @task(name="Prepare data", cache_policy=NO_CACHE)
@@ -153,9 +153,9 @@ def prepare_data_task():
     return prepare_data()
 
 
-# ==================================================
+# ==========================================
 # TASK 08 : TRAIN MODEL
-# ==================================================
+# ==========================================
 
 
 @task(name="Train model", cache_policy=NO_CACHE)
@@ -163,9 +163,9 @@ def train_model_task(x_train, y_train):
     return train_model(x_train, y_train)
 
 
-# ==================================================
+# ==========================================
 # TASK 09 : SAVE MODEL
-# ==================================================
+# ==========================================
 
 
 @task(name="Save model", cache_policy=NO_CACHE)
@@ -173,9 +173,9 @@ def save_model_task(model):
     save_model(model)
 
 
-# ==================================================
+# ==========================================
 # TASK 10 : LOAD MODEL
-# ==================================================
+# ==========================================
 
 
 @task(name="Load model", cache_policy=NO_CACHE)
@@ -183,9 +183,9 @@ def load_model_task():
     return load_model()
 
 
-# ==================================================
+# ==========================================
 # TASK 11 : EVALUATE MODEL
-# ==================================================
+# ==========================================
 
 
 @task(name="Evaluate model", cache_policy=NO_CACHE)
@@ -193,9 +193,9 @@ def evaluate_model_task(model, x_test, y_test):
     return evaluate_model(model, x_test, y_test)
 
 
-# ==================================================
+# ==========================================
 # TASK 12 : PREDICT
-# ==================================================
+# ==========================================
 
 
 @task(name="Predict", cache_policy=NO_CACHE)
@@ -214,15 +214,14 @@ def predict_task(features):
     return predictions
 
 
-# ==================================================
+# ==========================================
 # TASK 13 : CLEAN PROJECT
-# ==================================================
+# ==========================================
 
 
 @task(name="Clean project", cache_policy=NO_CACHE)
 def clean_task():
     deleted = 0
-
     cache_dir = PROJECT_DIR / "__pycache__"
 
     if cache_dir.is_dir():
@@ -236,14 +235,14 @@ def clean_task():
     return deleted
 
 
-# ==================================================
-# TASK 14 : START FASTAPI - ATELIER 4
-# ==================================================
+# ==========================================
+# TASK 14 : START FASTAPI
+# ==========================================
 
 
 @task(name="Start FastAPI server", cache_policy=NO_CACHE)
 def start_api():
-    print("Starting FastAPI server on port 8001...")
+    print("Starting FastAPI on port 8001...")
 
     subprocess.run(  # nosec B603
         [
@@ -262,9 +261,38 @@ def start_api():
     )
 
 
-# ==================================================
+# ==========================================
+# TASK 15 : START STREAMLIT
+# ==========================================
+
+
+@task(name="Start Streamlit UI", cache_policy=NO_CACHE)
+def start_ui():
+    print("Starting Streamlit on port 8501...")
+
+    subprocess.run(  # nosec B603
+        [
+            sys.executable,
+            "-m",
+            "streamlit",
+            "run",
+            "streamlit_app.py",
+            "--server.port",
+            "8501",
+            "--server.address",
+            "127.0.0.1",
+            "--server.headless",
+            "true",
+        ],
+        cwd=PROJECT_DIR,
+        check=True,
+        shell=False,
+    )
+
+
+# ==========================================
 # FLOW 01 : CODE
-# ==================================================
+# ==========================================
 
 
 @flow(name="code", log_prints=True)
@@ -281,9 +309,9 @@ def code_flow(sync=True):
     print("Code verification completed.")
 
 
-# ==================================================
+# ==========================================
 # FLOW 02 : ALL
-# ==================================================
+# ==========================================
 
 
 @flow(name="all", log_prints=True)
@@ -309,9 +337,9 @@ def all_flow():
     return accuracy
 
 
-# ==================================================
+# ==========================================
 # FLOW 03 : TRAIN
-# ==================================================
+# ==========================================
 
 
 @flow(name="train", log_prints=True)
@@ -329,9 +357,9 @@ def train_flow():
     return model
 
 
-# ==================================================
+# ==========================================
 # FLOW 04 : EVALUATE
-# ==================================================
+# ==========================================
 
 
 @flow(name="evaluate", log_prints=True)
@@ -351,9 +379,9 @@ def evaluate_flow():
     return accuracy
 
 
-# ==================================================
+# ==========================================
 # FLOW 05 : PREDICT
-# ==================================================
+# ==========================================
 
 
 @flow(name="predict", log_prints=True)
@@ -367,23 +395,22 @@ def predict_flow():
     return predictions
 
 
-# ==================================================
+# ==========================================
 # FLOW 06 : INSTALL
-# ==================================================
+# ==========================================
 
 
 @flow(name="install", log_prints=True)
 def install_flow():
     pull_project()
-
     install_dependencies()
 
     print("Dependencies installed successfully.")
 
 
-# ==================================================
+# ==========================================
 # FLOW 07 : CLEAN
-# ==================================================
+# ==========================================
 
 
 @flow(name="clean", log_prints=True)
@@ -393,9 +420,9 @@ def clean_flow():
     print("Project cleaned successfully.")
 
 
-# ==================================================
-# FLOW 08 : API - ATELIER 4
-# ==================================================
+# ==========================================
+# FLOW 08 : API
+# ==========================================
 
 
 @flow(name="api", log_prints=True)
@@ -403,14 +430,24 @@ def api_flow():
     start_api()
 
 
-# ==================================================
-# MAIN : COMMAND LINE INTERFACE
-# ==================================================
+# ==========================================
+# FLOW 09 : UI
+# ==========================================
+
+
+@flow(name="ui", log_prints=True)
+def ui_flow():
+    start_ui()
+
+
+# ==========================================
+# MAIN
+# ==========================================
 
 
 def main():
     parser = argparse.ArgumentParser(
-        description="MLOps pipeline with Prefect and FastAPI"
+        description="MLOps pipeline with Prefect, FastAPI and Streamlit"
     )
 
     parser.add_argument(
@@ -425,6 +462,7 @@ def main():
             "clean",
             "code",
             "api",
+            "ui",
         ],
         required=True,
     )
@@ -454,6 +492,9 @@ def main():
 
     elif args.flow == "api":
         api_flow()
+
+    elif args.flow == "ui":
+        ui_flow()
 
 
 if __name__ == "__main__":
